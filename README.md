@@ -1,58 +1,40 @@
 # OSAK
 
-**Optimized Structural Adaptation Kernel** is a CPU-oriented research prototype for studying the joint adaptation of graph message passing, operator mixtures, and intermediate computation depth.
+OSAK (**Optimized Structural Adaptation Kernel**) is a CPU-first research prototype studying input-dependent topology, operator mixtures, and adaptive computation depth.
 
-> Research code, not a validated state-of-the-art method. No performance results are claimed. Current graph and operator computations are dense, and all configured recurrent steps execute.
+**Scientific status:** no claim of superiority or speedup. Sparse aggregation reduces message aggregation work to O(B·N·K·D), but exact Top-K candidate scoring remains O(B·N²·D); end-to-end speed must be measured.
 
-## Quick start (Windows 10 / CPU)
+## Install and run (Windows / CPU)
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -e ".[test]"
 pytest -q
-python examples/train_xor.py
+python examples/train_xor.py --seed 7
+python -m benchmarks.bench_aggregation --repeats 20 --output results/aggregation.csv
 ```
 
-Install a PyTorch build appropriate for your Python and CPU environment if the default package command is unsuitable; see the official PyTorch installation selector.
+## Architecture
 
-## Model
+1. **Input Encoder** validates vectors `[B,F]` or masked sequences `[B,L,F]`, projects to latent features, and pools sequences.
+2. **Dynamic Topology Generator** scores candidates one source node at a time, selects Top-K neighbors `[B,N,K]`, and returns differentiable normalized weights. K>N is clamped; K=0 yields empty edges.
+3. **Sparse message passing** uses `torch.gather` to fetch selected neighbor states and weighted normalization. The main path does not construct or multiply dense `[B,N,N]` adjacency.
+4. **Adaptive Operator Engine** computes four learned operator candidates and uses per-node soft gates to mix them (all candidates are evaluated).
+5. **Computational Controller** predicts a halt hazard from the current pooled recurrent state. Training uses weighted intermediate readout; eval performs discrete per-example early stopping.
+6. **Output and Structural Trace** returns logits, actual steps executed, edge indices/weights, halt data, and operator gates. `-1` edge indices indicate steps not executed for an example.
 
-```python
-import torch
-from osak import OSAK
+Top-K is discrete: gradients do not flow through index ranking, but selected continuous scores/weights remain differentiable. Tests specifically check finite nonzero gradients and an optimizer update of `topology.edge_logits`.
 
-model = OSAK(input_dim=2, output_dim=2, latent_dim=16, num_units=4, max_steps=3)
-result = model(torch.tensor([[0.0, 1.0]]))
-logits = result["logits"]
-trace = result["trace"]
-```
+## Status: implemented vs evidence
 
-Inputs may be `[batch, features]` or `[batch, sequence_length, features]`. For sequences, an optional boolean mask marks valid positions. Sequence inputs are currently mean-pooled; this version is not a sequence-to-sequence model.
+- **Implemented:** sparse Top-K gather aggregation, adaptive module wiring, train/eval depth semantics, structural traces, CPU benchmark and XOR smoke runner.
+- **Automated tests included:** dimensions, K clamping/zero, valid indices, sparse aggregation, invalid/non-finite input, topology gradient/update, controller early/final stop, CPU XOR optimizer step.
+- **Measurements:** no raw timings or model results are included until scripts are actually run. Run commands above and commit generated CSVs; do not infer speed from theoretical operation counts.
+- **Planned:** parity, copy, reversal, long-distance tasks, and matched Transformer/static-graph/dynamic-fixed/full-OSAK comparisons over multiple seeds. These are not claimed as executed.
 
-The trace exposes `halt_weights`, `halt_probabilities`, `expected_steps`, `active_edge_counts`, and `operator_weights`. These are diagnostics. `active_edge_counts` is thresholded dense adjacency, not sparse execution; `expected_steps` is a learned readout statistic, not measured latency reduction.
+See [docs/SPARSE_AGGREGATION.md](docs/SPARSE_AGGREGATION.md), [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [docs/EXPERIMENT_PROTOCOL.md](docs/EXPERIMENT_PROTOCOL.md), and [docs/OSAK_PAPER.md](docs/OSAK_PAPER.md).
 
-## Scientific paper and protocol
+## Limitations
 
-See [docs/OSAK_PAPER.md](docs/OSAK_PAPER.md) for a paper-style research proposal, mathematical description, limitations, baselines, and reproducibility protocol. It explicitly distinguishes proposed experiments from obtained results.
-
-## Repository map
-
-- `osak/`: independently testable encoder, topology, operators, controller, model.
-- `examples/train_xor.py`: small CPU XOR smoke experiment.
-- `tests/`: forward, masking, trace, and gradient tests.
-- `docs/OSAK_PAPER.md`: paper-style description and experimental plan.
-- `docs/EXPERIMENT_PROTOCOL.md`: experiment recording requirements.
-
-## Current limitations / next steps
-
-1. Build task generators and baselines for parity, copy, reversal, and long-distance dependencies.
-2. Add compute-budget penalties and ablations, tuned only on validation data.
-3. Add standardized parameter/FLOP/latency/memory logging and multiple random seeds.
-4. Investigate actual early exit and sparse kernels before claiming runtime efficiency.
-5. Review novelty against prior work and seek independent reproduction.
-
-## License
-
-MIT
+The row-wise exact Top-K search retains quadratic candidate compute; gather can lose to optimized dense BLAS for small graphs. The operator pool is a soft mixture rather than sparse dispatch. Training unrolls all configured steps; only eval makes early-stop decisions. Sequence handling is pooled classification, not sequence-to-sequence. XOR smoke training is not a convergence or generalization benchmark.

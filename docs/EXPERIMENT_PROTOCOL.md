@@ -1,32 +1,17 @@
-# OSAK experimental conventions
+# Reproducible experiment protocol
 
-## Protocol
+## Evidence labels
 
-- Use fixed, recorded seeds and save configuration plus code revision.
-- Use CPU for the initial reference runs; report OS, processor, Python/PyTorch versions, and thread count.
-- Keep train/validation/test data generation separate and publish exact task definitions.
-- Use the same data, optimizer budget, and comparable parameter budgets across baselines; document mismatches.
-- Report mean and standard deviation over at least five seeds for scientific comparisons.
-- Preserve negative, failed, and incomplete runs.
+Distinguish implemented code, automated test results, measured results, and planned studies. Do not equate theoretical FLOPs, edge counts, or expected depth with measured speed. Preserve negative, failed, and incomplete runs.
 
-## Required metrics
+## Current scripts
 
-- test accuracy and loss, including difficulty/length generalization
-- trainable parameter count
-- estimated FLOPs and the counting convention
-- actual CPU latency after warm-up (median and dispersion)
-- peak process memory
-- gradient health and training time
-- active-edge diagnostics, expected steps, operator selection statistics
+- `pytest -q`: automated module and CPU smoke tests.
+- `python examples/train_xor.py --seed 7`: single-seed XOR optimizer-runner; writes raw CSV only when executed. It is a smoke experiment, not evidence of generalization or convergence.
+- `python -m benchmarks.bench_aggregation ...`: dense vs Top-K aggregation forward/backward timings with warm-up and environment details. It excludes topology search.
 
-Diagnostics are not substitutes for actual FLOPs or wall-clock measurements. Dense thresholded adjacency does not mean sparse compute.
+No generated result file is added without an actual run. The available repository editing interface does not execute Python, so test and measurement outcomes must come from CI or a local CPU run and must not be fabricated.
 
-## Synthetic tasks
+## Planned science comparison
 
-1. XOR
-2. k-bit parity
-3. sequence copy
-4. sequence reversal
-5. long-distance dependency
-
-Record generator seeds and sequence lengths. Never commit fabricated or unexecuted results. Store raw per-seed output as CSV/JSON alongside the command and configuration.
+Evaluate XOR, k-bit parity, copy, reversal, and a controlled long-distance dependency. Compare matched Transformer, static graph, dynamic topology with fixed operators, and full OSAK. Separate train/validation/test generators; fix and record seeds; match update, data, parameter and compute budgets as closely as possible; report mismatches. Aim for at least five seeds, save individual raw records and report mean and standard deviation. Include test loss/accuracy and length generalization, parameters, FLOP counting convention, latency median/dispersion, memory, gradient health, and machine/software metadata.

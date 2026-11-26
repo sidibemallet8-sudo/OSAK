@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "osak"
-version = "0.2.0"
-description = "CPU-oriented research prototype for adaptive graph computation"
+version = "0.3.0"
+description = "CPU research prototype for adaptive sparse graph computation"
 requires-python = ">=3.10"
 dependencies = ["torch>=2.0"]
 

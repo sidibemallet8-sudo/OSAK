@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "osak"
-version = "0.1.0"
-description = "Optimized Structural Adaptation Kernel - CPU-oriented research prototype"
-requires-python = ">=3.9"
+version = "0.2.0"
+description = "CPU-oriented research prototype for adaptive graph computation"
+requires-python = ">=3.10"
 dependencies = ["torch>=2.0"]
 
 [project.optional-dependencies]

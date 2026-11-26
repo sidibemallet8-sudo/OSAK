@@ -3,18 +3,24 @@ from torch import Tensor, nn
 
 
 class DynamicTopologyGenerator(nn.Module):
-    """Predict sparse directed adjacency weights between latent units."""
+    """Generate context-dependent, differentiable edge weights between units."""
 
     def __init__(self, latent_dim: int = 32, num_units: int = 8):
         super().__init__()
+        if latent_dim < 1 or num_units < 1:
+            raise ValueError("latent_dim and num_units must be positive")
         self.num_units = num_units
-        self.unit_projection = nn.Linear(latent_dim, num_units)
-        self.edge_logits = nn.Linear(latent_dim, num_units * num_units)
+        self.query = nn.Linear(latent_dim, latent_dim, bias=False)
+        self.key = nn.Linear(latent_dim, latent_dim, bias=False)
+        self.unit_scorer = nn.Linear(latent_dim, 1)
+        self.scale = latent_dim ** -0.5
 
-    def forward(self, x: Tensor) -> tuple[Tensor, Tensor]:
-        batch = x.shape[0]
-        unit_scores = torch.softmax(self.unit_projection(x), dim=-1)
-        logits = self.edge_logits(x).view(batch, self.num_units, self.num_units)
-        logits = logits + torch.eye(self.num_units, device=x.device).unsqueeze(0) * 0.5
-        adjacency = torch.sigmoid(logits)
-        return adjacency, unit_scores
+    def forward(self, nodes: Tensor) -> tuple[Tensor, Tensor]:
+        """Return row-normalized adjacency [B,N,N] and node importance [B,N]."""
+        if nodes.ndim != 3 or nodes.shape[1] != self.num_units:
+            raise ValueError("nodes must have shape [batch, num_units, latent_dim]")
+        q, k = self.query(nodes), self.key(nodes)
+        logits = torch.matmul(q, k.transpose(-1, -2)) * self.scale
+        adjacency = torch.softmax(logits, dim=-1)
+        importance = torch.softmax(self.unit_scorer(nodes).squeeze(-1), dim=-1)
+        return adjacency, importance
